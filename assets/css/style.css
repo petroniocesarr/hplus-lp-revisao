@@ -605,3 +605,10 @@ html.anim-off .step__txt, html.anim-off .step__img { opacity: 1; filter: none; }
   .stay__txt { padding: 12px; }
 }
 @media (max-width: 900px) { .proof__nums--6 strong { font-size: clamp(36px, 10.5vw, 72px); } .proof__nums--6 li { padding: 20px 16px; } }
+
+/* Long Stay com 8 empreendimentos: 4 colunas no desktop, 2 nas telas menores */
+@media (min-width: 1101px) {
+  .stays__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stay { aspect-ratio: 4 / 5; }
+  .stay h4 { font-size: clamp(15px, 1.25vw, 20px); }
+}
