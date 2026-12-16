@@ -21,8 +21,21 @@
     window.dataLayer.push(o);
   }
 
+  /* ---------- UTMs: as da visita; sem elas, as padrão da página ---------- */
+  var UTM = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content'];
+  var utms = (function () {
+    var q = new URLSearchParams(location.search), o = {}, n = 0;
+    UTM.forEach(function (k) { var v = q.get(k); if (v) { o[k] = v; n++; } });
+    try {
+      if (n) sessionStorage.setItem('hplus_utm', JSON.stringify(o));
+      else o = JSON.parse(sessionStorage.getItem('hplus_utm')) || {};
+    } catch (e) {}
+    return Object.keys(o).length ? o : (cfg.utmPadrao || {});
+  })();
+
   /* ---------- WhatsApp ---------- */
-  var waUrl = 'https://wa.me/' + (cfg.whatsapp || '') + '?text=' + encodeURIComponent(cfg.mensagem || '');
+  var waUrl = 'https://wa.me/' + (cfg.whatsapp || '') + '?text=' + encodeURIComponent(cfg.mensagem || '') +
+    UTM.map(function (k) { return utms[k] ? '&' + k + '=' + encodeURIComponent(utms[k]) : ''; }).join('');
   $$('[data-whatsapp]').forEach(function (a) {
     a.href = waUrl;
     a.addEventListener('click', function () { track('whatsapp_click', { origem: a.dataset.origem || '' }); });
@@ -159,23 +172,44 @@
 
   if (form) {
     form.addEventListener('invalid', function () { form.classList.add('was-sent'); }, true);
+    var sending = false;
     form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (sending) return;
+      sending = true;
       track('lead_form_submit', {
         origem: (form.elements.origem || {}).value || '',
         perfil: (form.elements.perfil || {}).value || ''
       });
-      /* No GreatPages o formulário recebe data-gp-form e a própria plataforma grava o lead.
-         Fora dele (pré-visualização local), só mostramos a confirmação. */
-      if (!form.hasAttribute('data-gp-form') && !form.getAttribute('action')) {
-        e.preventDefault();
-        /* no Netlify (link de revisão) o envio fica guardado em Netlify Forms */
-        if (/\.netlify\.app$/.test(location.hostname) && window.fetch && window.URLSearchParams) {
-          fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(new FormData(form)).toString() }).catch(function () {});
-        }
+      var btn = $('[type="submit"]', form), label = $('.btn__label', btn), text = label.textContent;
+      btn.disabled = true; label.textContent = 'Enviando...';
+
+      saveLead().then(function (ok) {
+        if (!ok) track('lead_form_error', {});
+        sending = false; btn.disabled = false; label.textContent = text;
+        form.reset(); form.classList.remove('was-sent');
         showStep('done');
-        if (animate) gsap.fromTo($$('.modal__done > *'), { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .6, stagger: .08, ease: 'power3.out' });
-      }
+        if (animate) gsap.fromTo($$('.modal__done > *'), { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: .5, stagger: .06, ease: 'power3.out' });
+        track('whatsapp_redirect', { origem: 'pos-formulario' });
+        setTimeout(function () { location.href = waUrl; }, 1200);
+      });
     });
+  }
+
+  /* grava o lead na planilha (Apps Script). Tenta duas vezes; o mesmo id evita linha repetida.
+     Nunca prende a pessoa: no máximo 8 s por tentativa e o WhatsApp abre de qualquer forma. */
+  function saveLead() {
+    if (!cfg.leads) { if (window.console) console.warn('[Hplus LP] cfg.leads vazio: lead não gravado'); return Promise.resolve(false); }
+    var data = new URLSearchParams(new FormData(form));
+    UTM.forEach(function (k) { if (utms[k]) data.set(k, utms[k]); });
+    data.set('id', Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+    function attempt() {
+      return Promise.race([
+        fetch(cfg.leads, { method: 'POST', body: data, keepalive: true }).then(function (r) { return r.json(); }).then(function (r) { return !!r.ok; }),
+        new Promise(function (res) { setTimeout(function () { res(false); }, 8000); })
+      ]).catch(function () { return false; });
+    }
+    return attempt().then(function (ok) { return ok || attempt(); });
   }
 
   /* ---------- carrossel de hotéis ---------- */
