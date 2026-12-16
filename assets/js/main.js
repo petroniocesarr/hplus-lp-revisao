@@ -196,8 +196,8 @@
     });
   }
 
-  /* grava o lead na planilha (Apps Script). Tenta duas vezes; o mesmo id evita linha repetida.
-     Nunca prende a pessoa: no máximo 8 s por tentativa e o WhatsApp abre de qualquer forma. */
+  /* grava o lead na planilha (Apps Script). Se der erro, tenta de novo; o mesmo id evita linha repetida.
+     Espera no máximo 4 s: passado isso o envio já saiu (keepalive) e o WhatsApp abre de qualquer forma. */
   function saveLead() {
     if (!cfg.leads) { if (window.console) console.warn('[Hplus LP] cfg.leads vazio: lead não gravado'); return Promise.resolve(false); }
     var data = new URLSearchParams(new FormData(form));
@@ -206,7 +206,7 @@
     function attempt() {
       return Promise.race([
         fetch(cfg.leads, { method: 'POST', body: data, keepalive: true }).then(function (r) { return r.json(); }).then(function (r) { return !!r.ok; }),
-        new Promise(function (res) { setTimeout(function () { res(false); }, 8000); })
+        new Promise(function (res) { setTimeout(function () { res(true); }, 4000); })
       ]).catch(function () { return false; });
     }
     return attempt().then(function (ok) { return ok || attempt(); });
